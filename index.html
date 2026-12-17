@@ -1,0 +1,288 @@
+<!DOCTYPE html>
+<html lang="zh-HK">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>智能時間表</title>
+    <!-- 引入日系字體 -->
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;700&family=Zen+Maru+Gothic:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        :root {
+            --bg-color: #f7f5f0;
+            --card-bg: #ffffff;
+            --text-main: #2c3e35;
+            --accent-fuji: #4a7c9b;
+            --accent-volleyball: #e09f3e;
+            --border-color: #e2ded0;
+        }
+
+        body {
+            font-family: 'Zen Maru Gothic', 'Noto Sans JP', sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-main);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            background-image: radial-gradient(var(--border-color) 1px, transparent 1px);
+            background-size: 20px 20px;
+        }
+
+        .card {
+            background: var(--card-bg);
+            padding: 30px;
+            border-radius: 20px;
+            box-shadow: 0 10px 30px rgba(44, 62, 53, 0.08);
+            width: 100%;
+            max-width: 500px;
+            border: 2px solid var(--border-color);
+            position: relative;
+            overflow: hidden;
+        }
+
+        .card::before {
+            content: "";
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            height: 6px;
+            background: linear-gradient(90deg, var(--accent-fuji), var(--accent-volleyball));
+        }
+
+        .header-section {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 15px;
+        }
+
+        h2 {
+            margin: 0;
+            color: var(--text-main);
+            font-size: 22px;
+            font-weight: 700;
+            letter-spacing: 1px;
+        }
+
+        .jp-icons {
+            font-size: 24px;
+            display: flex;
+            gap: 8px;
+        }
+
+        textarea {
+            width: 100%;
+            height: 110px;
+            padding: 12px;
+            border: 2px solid var(--border-color);
+            border-radius: 12px;
+            font-size: 15px;
+            font-family: inherit;
+            box-sizing: border-box;
+            resize: none;
+            margin-bottom: 12px;
+            background-color: #faf9f5;
+            color: var(--text-main);
+        }
+
+        textarea:focus {
+            outline: none;
+            border-color: var(--accent-fuji);
+            background-color: #fff;
+            box-shadow: 0 0 0 4px rgba(74, 124, 155, 0.1);
+        }
+
+        /* 即時預覽區風格 */
+        .preview-box {
+            background: #f4f1e6;
+            border: 1px dashed #d4cebc;
+            border-radius: 10px;
+            padding: 12px;
+            margin-bottom: 15px;
+            font-size: 13px;
+            max-height: 120px;
+            overflow-y: auto;
+        }
+        .preview-title {
+            font-weight: bold;
+            color: var(--accent-fuji);
+            margin-bottom: 6px;
+        }
+        .preview-item {
+            display: flex;
+            justify-content: space-between;
+            padding: 4px 0;
+            border-bottom: 1px solid rgba(0,0,0,0.03);
+        }
+
+        button {
+            background-color: var(--text-main);
+            color: white;
+            border: none;
+            padding: 14px 20px;
+            font-size: 16px;
+            font-family: inherit;
+            border-radius: 12px;
+            cursor: pointer;
+            width: 100%;
+            font-weight: 700;
+            letter-spacing: 1px;
+            transition: background-color 0.2s;
+        }
+
+        button:hover {
+            background-color: #1e2b24;
+        }
+
+        .tip {
+            font-size: 12px;
+            color: #6b7c73;
+            margin-top: 12px;
+            line-height: 1.5;
+            background: #f0ede1;
+            padding: 10px;
+            border-radius: 8px;
+        }
+
+        #status {
+            margin-top: 12px;
+            font-size: 14px;
+            text-align: center;
+            font-weight: bold;
+            min-height: 20px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="card">
+    <div class="header-section">
+        <h2>智能時間表</h2>
+        <div class="jp-icons" title="富士山與排球">
+            🗻🏐
+        </div>
+    </div>
+    
+    <textarea id="rawInput" placeholder="例如:
+914 10:00-11:00 練習排球戰術
+915 14:00-15:00 見客傾保險" oninput="updatePreview()"></textarea>
+
+    <!-- 即時預覽面板 -->
+    <div class="preview-box">
+        <div class="preview-title">🔍 即時智能預覽：</div>
+        <div id="previewContent" style="color: #777;">等待輸入中...</div>
+    </div>
+
+    <button onclick="submitData()">一括登錄 (批量新增)</button>
+    <div id="status"></div>
+    
+    <div class="tip">
+        💡 <b>智能分類提示：</b> 系統會自動偵測「排球/訓練」分拆為運動(橙色)，「見客/保險」分拆為工作(藍色)！
+    </div>
+</div>
+
+<script>
+    const WEB_APP_URL = "https://script.google.com/macros/s/AKfycbyk6hCevcF7wwRqI7nuNL9kMHfroLJICJ5AVPLEsYw6IFnz0mNTZvVWoP--6AaVrzi8/exec";
+
+    // 即時預覽解析函數
+    function updatePreview() {
+        const text = document.getElementById("rawInput").value.trim();
+        const previewDiv = document.getElementById("previewContent");
+
+        if (!text) {
+            previewDiv.innerHTML = '<span style="color: #777;">等待輸入中...</span>';
+            return;
+        }
+
+        const lines = text.split('\n').filter(line => line.trim() !== "");
+        let html = "";
+
+        lines.forEach(line => {
+            let parsed = parseLocal(line.trim());
+            html += `<div class="preview-item">
+                <span><b>${parsed.date}</b> [${parsed.time}] ${parsed.content}</span>
+                <span style="font-weight:bold; color:${parsed.color};">${parsed.category}</span>
+            </div>`;
+        });
+
+        previewDiv.innerHTML = html;
+    }
+
+    function parseLocal(text) {
+        var parts = text.split(/\s+/);
+        var data = { date: "未定", time: "全日", content: text, category: "一般 📌", color: "#666" };
+        
+        if (parts.length >= 2) {
+            data.date = parts[0];
+            var timePart = parts[1];
+            
+            if (timePart && timePart.indexOf("-") !== -1) {
+                data.time = timePart;
+                data.content = parts.slice(2).join(" ");
+            } else if (parts.length >= 3) {
+                data.time = timePart + "-" + parts[2];
+                data.content = parts.slice(3).join(" ");
+            } else {
+                data.content = parts.slice(1).join(" ");
+            }
+        }
+
+        var lower = data.content.toLowerCase();
+        if (lower.includes("排球") || lower.includes("訓練") || lower.includes("特訓") || lower.includes("波")) {
+            data.category = "運動 🏐"; data.color = "#e09f3e";
+        } else if (lower.includes("見客") || lower.includes("保險") || lower.includes("會議") || lower.includes("mpf")) {
+            data.category = "工作 💼"; data.color = "#4a7c9b";
+        } else if (lower.includes("食") || lower.includes("飯") || lower.includes("聚")) {
+            data.category = "聚會 🌸"; data.color = "#d97706";
+        }
+
+        return data;
+    }
+
+    function submitData() {
+        const fullText = document.getElementById("rawInput").value.trim();
+        const statusDiv = document.getElementById("status");
+        
+        if (!fullText) {
+            statusDiv.style.color = "#d9534f";
+            statusDiv.innerText = "請輸入行程內容！";
+            return;
+        }
+
+        const lines = fullText.split('\n').filter(line => line.trim() !== "");
+        statusDiv.style.color = "#6b7c73";
+        statusDiv.innerText = `通信中 (正在同步 ${lines.length} 個行程到 Sheets 與 Calendar)...`;
+
+        let successCount = 0;
+        let promises = lines.map(line => {
+            const formData = new FormData();
+            formData.append("text", line.trim());
+
+            return fetch(WEB_APP_URL, {
+                method: "POST",
+                body: formData
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === "success") successCount++;
+            });
+        });
+
+        Promise.all(promises).then(() => {
+            statusDiv.style.color = "#2e7d32";
+            statusDiv.innerText = `✨ 成功登錄 ${successCount} 個行程到日曆與試算表！`;
+            document.getElementById("rawInput").value = ""; 
+            updatePreview();
+            setTimeout(() => { statusDiv.innerText = ""; }, 4000);
+        }).catch(() => {
+            statusDiv.style.color = "#d9534f";
+            statusDiv.innerText = "❌ 部分上載失敗，請檢查網絡";
+        });
+    }
+</script>
+
+</body>
+</html>
